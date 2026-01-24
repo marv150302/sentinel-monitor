@@ -26,3 +26,41 @@ AsyncSessionLocal = sessionmaker( #factory that creates database sessions
     class_=AsyncSession, #to enable asynch sessions (the default is synch)
     expire_on_commit = False, #after doing a commit the object keeps its value
 )
+
+
+async def get_db():
+
+    async with AsyncSessionLocal() as session:
+        try:
+            """
+                yield pauses the function, gives a value and resumes later. 
+                turns the function into a generator
+            """
+            yield session
+            await session.commit()
+        except SQLAlchemyError as e:
+            await session.rollback()
+            logger.error(f"Database error: {e}")
+            raise
+        finally:
+            await session.close()
+
+async def create_tables():
+
+    from .models import Base
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    logger.info("Database tables created")
+
+async def check_database_connection():
+
+    try:
+        async with engine.connect() as conn:
+            await conn.execute("SELECT 1")
+        logger.info(f"Database connection successful")
+        return True
+    except Exception as e:
+        logger.error(f"Database connection failed: {e}")
+        return False
